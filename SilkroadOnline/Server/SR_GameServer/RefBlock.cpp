@@ -58,6 +58,9 @@ void CRefBlock::Release()
 
 BYTE CRefBlock::SetPortalPoints(DWORD dwCurCellID, DWORD dwDestCellID, DWORD dwPoints)
 {
+    if (!m_pdwPortalPoints || dwCurCellID >= m_dwCellCount ||
+        dwDestCellID >= m_dwCellCount)
+        return 0;
     DWORD* pdwEntry = &m_pdwPortalPoints[dwCurCellID + dwDestCellID * m_dwCellCount];
     if (*pdwEntry)
     {
@@ -95,9 +98,10 @@ REF_CUSTOM_EDGE* CRefBlock::GetCustomEdge(DWORD dwCustomEdgeID)
 
 DWORD CRefBlock::GetPortalPoints(DWORD dwCurCellID, DWORD dwDestCellID)
 {
-    if (dwCurCellID < m_dwCellCount && dwDestCellID < m_dwCellCount)
+    if (m_pdwPortalPoints && dwCurCellID < m_dwCellCount &&
+        dwDestCellID < m_dwCellCount)
         return m_pdwPortalPoints[dwCurCellID + dwDestCellID * m_dwCellCount];
-    BSAssertFail();
+    // The caller interprets this as an invalid route; never return a CellID here.
     return 0xFFFFFFFF;
 }
 

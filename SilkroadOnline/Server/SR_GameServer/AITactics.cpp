@@ -1799,49 +1799,62 @@ int AI::CTactics::MoveInDungeon(GOBJ_PLACE* pDest, GOBJ_PLACE* pPlace)
                   (DWORD)pRefDungeon->GetRegionID(), dwCurBlock);
         return 1;
     }
-    DWORD dwPoints = pBlock->GetPortalPoints(dwCurCell, dwDestCell);
-    if (dwPoints != 0xFFFFFFFF)
+    // Runtime NavMesh cell IDs must fit the cell table loaded from AINavData.
+    // Keep this separate from the no-route sentinel so a data mismatch is diagnosable.
+    if (dwCurCell >= pBlock->m_dwCellCount || dwDestCell >= pBlock->m_dwCellCount)
     {
-        const Vector3* pPoint =
-            (const Vector3*)((CRegion*)pRegion)->GetCellData(dwDestBlock, dwPoints >> 16);
-        if (pPoint)
+        LogPrintf(0x2000001,
+                  "Dungeon nav cell out of range. RegionID: %u, BlockID: %u, "
+                  "CurCell: %u, DestCell: %u, RefCellCount: %u",
+                  (DWORD)pRefDungeon->GetRegionID(), dwCurBlock, dwCurCell,
+                  dwDestCell, pBlock->m_dwCellCount);
+        return 1;
+    }
+    DWORD dwPoints = pBlock->GetPortalPoints(dwCurCell, dwDestCell);
+    // 0xFFFFFFFF means no valid route. Do not treat it as a pair of point indices,
+    // and do not assert for a legitimately unreachable cell pair.
+    if (dwPoints == 0xFFFFFFFF)
+        return 1;
+
+    const Vector3* pPoint =
+        (const Vector3*)((CRegion*)pRegion)->GetCellData(dwDestBlock, dwPoints >> 16);
+    if (pPoint)
+    {
+        pDest->x = pPoint->x;
+        pDest->y = pPoint->y;
+        pDest->z = pPoint->z;
+        int nTwo = 2;
+        GOBJ_PLACE dest = *pDest;
+        int nPCorCOS = (m_pOwner->IsPC() || m_pOwner->IsCOS()) ? 1 : 0;
+        DWORD dwResult = g_pRegionManager->ResolveMove(nPCorCOS, 1, pPlace,
+                                                       &dest, &nTwo, NULL);
+        bool bMove = true;
+        if (dwResult & 1)
         {
-            pDest->x = pPoint->x;
-            pDest->y = pPoint->y;
-            pDest->z = pPoint->z;
-            int nTwo = 2;
-            GOBJ_PLACE dest = *pDest;
-            int nPCorCOS = (m_pOwner->IsPC() || m_pOwner->IsCOS()) ? 1 : 0;
-            DWORD dwResult = g_pRegionManager->ResolveMove(nPCorCOS, 1, pPlace,
-                                                           &dest, &nTwo, NULL);
-            bool bMove = true;
-            if (dwResult & 1)
+            // The first point is blocked: the second one.
+            pPoint = (const Vector3*)((CRegion*)pRegion)->GetCellData(dwDestBlock, (WORD)dwPoints);
+            if (pPoint)
             {
-                // The first point is blocked: the second one.
-                pPoint = (const Vector3*)((CRegion*)pRegion)->GetCellData(dwDestBlock, (WORD)dwPoints);
-                if (pPoint)
-                {
-                    pDest->x = pPoint->x;
-                    pDest->y = pPoint->y;
-                    pDest->z = pPoint->z;
-                }
-                else
-                {
-                    bMove = false;
-                }
+                pDest->x = pPoint->x;
+                pDest->y = pPoint->y;
+                pDest->z = pPoint->z;
             }
-            if (bMove)
+            else
             {
-                Vector3 vOffset;
-                RegionID::GetOffsetXZ(&vOffset, &pPlace->pos, &pDest->pos, &pPlace->wRegionID,
-                                   &pDest->wRegionID);
-                float fLength = vOffset.Length();
-                fLength = DungeonStep_Clamp(fLength);
-                vOffset.Normalize();
-                m_pSkill->Slot09(1);
-                MoveTo(&vOffset, fLength);
-                return 0;
+                bMove = false;
             }
+        }
+        if (bMove)
+        {
+            Vector3 vOffset;
+            RegionID::GetOffsetXZ(&vOffset, &pPlace->pos, &pDest->pos, &pPlace->wRegionID,
+                               &pDest->wRegionID);
+            float fLength = vOffset.Length();
+            fLength = DungeonStep_Clamp(fLength);
+            vOffset.Normalize();
+            m_pSkill->Slot09(1);
+            MoveTo(&vOffset, fLength);
+            return 0;
         }
     }
     BSAssertFail();

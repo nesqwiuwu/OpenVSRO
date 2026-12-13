@@ -52,7 +52,7 @@ public:
     // vf05 (0x555780): a custom edge, NULL after the assert dialog for an ID above the count.
     virtual REF_CUSTOM_EDGE* GetCustomEdge(DWORD dwCustomEdgeID);                  // 5
     // vf06 (0x5557C0): the two points of the way between two cells (HIWORD first, LOWORD
-    // second); for a cell out of range the current cell ID after an assert.
+    // second); 0xFFFFFFFF when either cell ID is out of range.
     virtual DWORD GetPortalPoints(DWORD dwCurCellID, DWORD dwDestCellID);           // 6
     // vf07 (0x5557F0): the portal of the cell, NULL without one.
     virtual REF_PORTAL* GetPortal(DWORD dwCellID);                                  // 7
